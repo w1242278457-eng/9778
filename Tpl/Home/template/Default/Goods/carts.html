@@ -67,17 +67,17 @@
             <a href="javascript:;" onclick="empty()">清空选中商品</a>
             </li>
             <li class="sp3">
-            已选商品<span id="number">{$carts.amount}</span>件
+            已选商品<span id="number">{$carts.selected_amount}</span>件
             </li>
             <li class="sp4">
-            合计：<span id="total">￥{$carts.total}</span>
+            合计：<span id="total">￥{$carts.selected_total}</span>
             </li>
             <li class="sp5">
             <a href="javascript:;" class="active" id="subscribe">购买</a>
             </li>
         </ul>
-        <input id="numbers" name="number" type="hidden" value="{$carts.amount}" />
-        <input id="totals" name="total" type="hidden" value="{$carts.total}" />
+        <input id="numbers" name="number" type="hidden" value="{$carts.selected_amount}" />
+        <input id="totals" name="total" type="hidden" value="{$carts.selected_total}" />
          
         <script>
 		//数量
@@ -139,8 +139,8 @@
 			 //初始复选框全选
 			 $("input[name='items']").attr("checked", true);
 			 $(".checkAll").attr("checked", true);
-			 $("#numbers").val('{$carts.amount}');
-			 $("#totals").val('{$carts.total}');
+			 $("#numbers").val('{$carts.selected_amount}');
+			 $("#totals").val('{$carts.selected_total}');
             var $subBox = $("input[name='items']");
 			var type='';
 			
