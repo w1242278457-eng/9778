@@ -172,41 +172,67 @@ class GoodsAction extends HomeAction {
 		$cart=json_decode($c[$uid], true);
 		$carts['total']=$cart['total'];
 		$carts['amount']=$cart['amount'];
+		$stock_warning = array();
 		unset($cart['total']);
 		unset($cart['amount']);
+		unset($cart['selected_total']);
+		unset($cart['selected_amount']);
 		foreach($cart as $id=>$c){	//查询最新库存
 			$attribute=M('goods')->where('`id`="'.$c['id'].'"')->getField('attribute');
 			$attribute=json_decode($attribute, true);//获取最新的数据
 			$scount=count($attribute['size']);//尺寸数
 			$p=$c['color']*$scount+$c['size'];
 			if($attribute['stock'][$p]<1){	//该商品已停售
+				$stock_warning[] = '商品 "'.$c['title'].'" 已下架，已从购物车移除';
 				unset($cart[$id]);
-				$carts['total']=$carts['total']-$cart[$id]['total'];
+				$carts['total']=$carts['total']-$c['total'];
 				$carts['amount']=$carts['amount']-1;
 				$k=1;//已有修改
 			}else if($c['number']>$attribute['stock'][$p]){	//购物车商品大于库存
-				$cart[$id]['number']=$attribute['stock'][$p];
+				$stock_warning[] = '商品 "'.$c['title'].'" 库存不足，数量已调整为 '.$attribute['stock'][$p].' 件';
 				$carts['total']=$carts['total']-($c['number']-$attribute['stock'][$p])*$c['price'];
+				$cart[$id]['number']=$attribute['stock'][$p];
+				$cart[$id]['total']=$attribute['stock'][$p]*$c['price'];
 				$k=1;//已有修改
 			}
 			$cart[$id]['stock']=$attribute['stock'][$p];
+			$cart[$id]['selected']=isset($c['selected'])?$c['selected']:1;
 			unset($attribute);
 			unset($scount);
 			unset($p);
 		}
-		if($k==1){
-			$cart['total']=$carts['total'];
-			$cart['amount']=$carts['amount'];
-			$ca[$uid]=json_encode($cart);
-			session('cart',$ca);
-			session('total',$cart['total']);
-			session('amount',$cart['amount']);
-			unset($cart['total']);
-			unset($cart['amount']);
+		
+		$selected_total=0;
+		$selected_amount=0;
+		foreach($cart as $k=>$v){
+			if($k!='total' && $k!='amount' && $k!='selected_total' && $k!='selected_amount'){
+				if(isset($v['selected']) && $v['selected']==1){
+					$selected_total+=$v['total'];
+					$selected_amount++;
+				}
+			}
 		}
+		
+		$cart['total']=$carts['total'];
+		$cart['amount']=$carts['amount'];
+		$cart['selected_total']=$selected_total;
+		$cart['selected_amount']=$selected_amount;
+		
+		$ca[$uid]=json_encode($cart);
+		session('cart',$ca);
+		session('total',$cart['total']);
+		session('amount',$cart['amount']);
+		unset($cart['total']);
+		unset($cart['amount']);
+		unset($cart['selected_total']);
+		unset($cart['selected_amount']);
+		
+		$carts['selected_total']=$selected_total;
+		$carts['selected_amount']=$selected_amount;
 		
 		$this->assign('cart',$cart);
 		$this->assign('carts',$carts);
+		$this->assign('stock_warning',$stock_warning);
 		$this->display();
 	}
 	
@@ -220,11 +246,27 @@ class GoodsAction extends HomeAction {
 		$number=$this->_post('t');//数量
 		if($cart[$id]){
 			$arr['status']=1;
+			$old_total=$cart[$id]['total'];
 			$cart[$id]['number']=$number;
-			$total=$cart[$id]['total']-$number*$cart[$id]['price'];//差额
 			$cart[$id]['total']=$number*$cart[$id]['price'];
-			$arr['subtotal']=number_format($cart[$id]['total'],2,'.',',');	//小计
-			$arr['total']=$cart['total']=$cart['total']-$total;
+			$diff=$cart[$id]['total']-$old_total;
+			$cart['total']=$cart['total']+$diff;
+			
+			$selected_total=0;
+			$selected_amount=0;
+			foreach($cart as $k=>$v){
+				if($k!='total' && $k!='amount' && $k!='selected_total' && $k!='selected_amount'){
+					if(isset($v['selected']) && $v['selected']==1){
+						$selected_total+=$v['total'];
+						$selected_amount++;
+					}
+				}
+			}
+			$cart['selected_total']=$selected_total;
+			$cart['selected_amount']=$selected_amount;
+			
+			$arr['subtotal']=number_format($cart[$id]['total'],2,'.',',');
+			$arr['total']=$selected_total;
 			$ca[$uid]=json_encode($cart);
 			session('cart',$ca);
 			session('total',$cart['total']);
@@ -241,13 +283,35 @@ class GoodsAction extends HomeAction {
 		$c=$_SESSION['cart'];
 		$uid=$this->_session('user_uid');
 		$cart=json_decode($c[$uid], true);
-		if($this->_post('type')==1){//加
-			$arr['number']=$this->_post('number')+1;
-			$arr['total']=$this->_post('total')+$cart[$this->_post('data')]['total'];
-		}else{	//减
-			$arr['number']=$this->_post('number')-1;
-			$arr['total']=$this->_post('total')-$cart[$this->_post('data')]['total'];
+		$data=$this->_post('data');
+		$selected_total=0;
+		$selected_amount=0;
+		
+		if($this->_post('type')==1){//选中
+			$cart[$data]['selected']=1;
+		}else{	//取消选中
+			$cart[$data]['selected']=0;
 		}
+		
+		unset($cart['selected_total']);
+		unset($cart['selected_amount']);
+		
+		foreach($cart as $k=>$v){
+			if($k!='total' && $k!='amount' && isset($v['selected']) && $v['selected']==1){
+				$selected_total+=$v['total'];
+				$selected_amount++;
+			}
+		}
+		
+		$cart['selected_total']=$selected_total;
+		$cart['selected_amount']=$selected_amount;
+		
+		$arr['number']=$selected_amount;
+		$arr['total']=$selected_total;
+		
+		$ca[$uid]=json_encode($cart);
+		session('cart',$ca);
+		
         echo json_encode($arr);
 	}
 	
@@ -257,13 +321,34 @@ class GoodsAction extends HomeAction {
 		$c=$_SESSION['cart'];
 		$uid=$this->_session('user_uid');
 		$cart=json_decode($c[$uid], true);
+		$selected_total=0;
+		$selected_amount=0;
+		
 		if($this->_post('type')==1){//全选
-			$arr['number']=$cart['amount'];
-			$arr['total']=$cart['total'];
+			foreach($cart as $k=>$v){
+				if($k!='total' && $k!='amount' && $k!='selected_total' && $k!='selected_amount'){
+					$cart[$k]['selected']=1;
+					$selected_total+=$v['total'];
+					$selected_amount++;
+				}
+			}
 		}else{	//全不选
-			$arr['number']=0;
-			$arr['total']=0;
+			foreach($cart as $k=>$v){
+				if($k!='total' && $k!='amount' && $k!='selected_total' && $k!='selected_amount'){
+					$cart[$k]['selected']=0;
+				}
+			}
 		}
+		
+		$cart['selected_total']=$selected_total;
+		$cart['selected_amount']=$selected_amount;
+		
+		$arr['number']=$selected_amount;
+		$arr['total']=$selected_total;
+		
+		$ca[$uid]=json_encode($cart);
+		session('cart',$ca);
+		
         echo json_encode($arr);
 	}
 	
@@ -319,16 +404,45 @@ class GoodsAction extends HomeAction {
 		if(!$number){
 			$this->ajaxReturn(0,'请选择商品',0);
 		}
+		
+		$stock_errors = array();
+		$valid_items = array();
+		
 		foreach($number as $n){
 			if($cart[$n]){
-				$details[$n]=$cart[$n];
-				$details['total']+=$cart[$n]['total'];
-				$details['amount']+=$cart[$n]['number'];
-				$cart['total']=$cart['total']-$cart[$n]['total'];
-				$cart['amount']=$cart['amount']-1;
-				unset($cart[$n]);
+				$attribute=M('goods')->where('`id`="'.$cart[$n]['id'].'"')->getField('attribute');
+				$attribute=json_decode($attribute, true);
+				$scount=count($attribute['size']);
+				$p=$cart[$n]['color']*$scount+$cart[$n]['size'];
+				
+				if($attribute['stock'][$p]<1){
+					$stock_errors[] = '商品 "'.$cart[$n]['title'].'" 已下架';
+				}else if($cart[$n]['number']>$attribute['stock'][$p]){
+					$stock_errors[] = '商品 "'.$cart[$n]['title'].'" 库存不足（当前库存：'.$attribute['stock'][$p].'件，您选择了'.$cart[$n]['number'].'件）';
+				}else{
+					$valid_items[$n] = $cart[$n];
+				}
 			}
 		}
+		
+		if(!empty($stock_errors)){
+			$this->ajaxReturn(0,implode("；",$stock_errors),0);
+		}
+		
+		if(empty($valid_items)){
+			$this->ajaxReturn(0,'没有可下单的商品',0);
+		}
+		
+		$details = array();
+		foreach($valid_items as $n=>$item){
+			$details[$n]=$item;
+			$details['total']+=$item['total'];
+			$details['amount']+=$item['number'];
+			$cart['total']=$cart['total']-$item['total'];
+			$cart['amount']=$cart['amount']-1;
+			unset($cart[$n]);
+		}
+		
 		$arr['uid']=$uid;
 		$arr['details']=json_encode($details);
 		$arr['state']=1;
