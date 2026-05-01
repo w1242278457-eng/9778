@@ -410,6 +410,11 @@ class GoodsAction extends HomeAction {
 		
 		foreach($number as $n){
 			if($cart[$n]){
+				$selected = isset($cart[$n]['selected']) ? $cart[$n]['selected'] : 1;
+				if($selected != 1){
+					continue;
+				}
+				
 				$attribute=M('goods')->where('`id`="'.$cart[$n]['id'].'"')->getField('attribute');
 				$attribute=json_decode($attribute, true);
 				$scount=count($attribute['size']);
