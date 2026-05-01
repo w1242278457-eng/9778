@@ -29,7 +29,7 @@
               
               <tr id="cart_{$i}">
                 <td class="sp1">
-                <input id="items_{$i}" value="{$i}" name="items" type="checkbox" data="{$key}"  checked>
+                <input id="items_{$i}" value="{$i}" name="items" type="checkbox" data="{$key}" <if condition="$vo['selected'] eq 1">checked</if>>
                 <a href="__ROOT__/Goods/details/id/{$vo.id}.html">
                 <img src="__PUBLIC__/uploadify/uploads/commodity/{$vo.img}"/></a>
                 <div class="">
@@ -43,7 +43,7 @@
                 <td>{$vo.price}</td>
                 <td class="sp3">
                 <span class="jie" onclick="calculation(2,{$i},{$vo.stock})">-</span>
-                <input id="number_{$i}" type="text" value="{$vo.number}" maxlength="8" name="number" onBlur="calculation(3,{$i},{$vo.stock})">
+                <input id="number_{$i}" type="text" value="{$vo.number}" maxlength="8" name="number" onBlur="calculation(3,{$i},{$vo.stock})" data-price="{$vo.price}">
                 <span class="ja" onclick="calculation(1,{$i},{$vo.stock})">+</span>
                 </td>
                 <td class="sp4" id="subtotal_{$i}">{$vo.total|number_format=2,'.',','}</td>
@@ -67,25 +67,35 @@
             <a href="javascript:;" onclick="empty()">清空选中商品</a>
             </li>
             <li class="sp3">
-            已选商品<span id="number">{$carts.amount}</span>件
+            已选商品<span id="number">{$carts.selected_amount}</span>件
             </li>
             <li class="sp4">
-            合计：<span id="total">￥{$carts.total}</span>
+            合计：<span id="total">￥{$carts.selected_total}</span>
             </li>
             <li class="sp5">
             <a href="javascript:;" class="active" id="subscribe">购买</a>
             </li>
         </ul>
-        <input id="numbers" name="number" type="hidden" value="{$carts.amount}" />
-        <input id="totals" name="total" type="hidden" value="{$carts.total}" />
+        <input id="numbers" name="number" type="hidden" value="{$carts.selected_amount}" />
+        <input id="totals" name="total" type="hidden" value="{$carts.selected_total}" />
          
         <script>
-		//数量
+		var cartRequestSeq = {};
+		var cartCurrentSeq = {};
+		
 		function calculation(type,id,stock){
-			var numb=$('#number_'+id).val();//数量
-			var t='';//真实数量
-			var v=$('#items_'+id).attr("data");//唯一ID
-			if(type==1){	//加
+			var numb=$('#number_'+id).val();
+			var t='';
+			var v=$('#items_'+id).attr("data");
+			
+			if(typeof cartRequestSeq[v] === 'undefined'){
+				cartRequestSeq[v] = 0;
+			}
+			if(typeof cartCurrentSeq[v] === 'undefined'){
+				cartCurrentSeq[v] = 0;
+			}
+			
+			if(type==1){
 				if(parseInt(numb)<stock){
 					$('#number_'+id).val(parseInt(numb)+1);
 					t=parseInt(numb)+1;
@@ -93,7 +103,7 @@
 					$('#number_'+id).val(stock);
 					t=stock;
 				}
-			}else if(type==2){	//减
+			}else if(type==2){
 				if(numb>1){
 					$('#number_'+id).val(parseInt(numb)-1);
 					t=parseInt(numb)-1;
@@ -101,9 +111,8 @@
 					$('#number_'+id).val(1);
 					t=1;
 				}
-			}else{	//键入
-				
-				if(!isNaN(numb)){		//如果是数字
+			}else{
+				if(!isNaN(numb)){
 					if(parseInt(numb)>stock){
 						$('#number_'+id).val(stock);
 						t=stock;
@@ -118,12 +127,23 @@
 					t=1;
 				}
 			}
-			//数据处理
+			
+			var currentSeq = ++cartRequestSeq[v];
+			var localSubtotal = parseFloat(t) * parseFloat($('#number_'+id).data('price') || 0);
+			if(localSubtotal > 0){
+				$('#subtotal_'+id).html(localSubtotal.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","));
+			}
+			
 			$.ajax({
 			   type: "POST",
 			   url: "__ROOT__/Goods/cartCalculation.html",
-			   data: {v:v,t:t},	//v数量,t唯一ID
+			   data: {v:v,t:t},
 			   success: function(msg){
+				   if(currentSeq < cartCurrentSeq[v]){
+					   return;
+				   }
+				   cartCurrentSeq[v] = currentSeq;
+				   
 				   msg = eval("(" + msg + ")");
 				   if(msg.status==1){
 					   $('#subtotal_'+id).html(msg.subtotal);
@@ -136,19 +156,16 @@
 			});
 		}
 		 $(function() {
-			 //初始复选框全选
-			 $("input[name='items']").attr("checked", true);
-			 $(".checkAll").attr("checked", true);
-			 $("#numbers").val('{$carts.amount}');
-			 $("#totals").val('{$carts.total}');
+			 $("#numbers").val('{$carts.selected_amount}');
+			 $("#totals").val('{$carts.selected_total}');
             var $subBox = $("input[name='items']");
 			var type='';
 			
             $subBox.click(function(){
 				var number=$('#numbers').val();
 				var total=$('#totals').val();
-                $(".checkAll").attr("checked",$subBox.length == $("input[name='items']:checked").length ? true : false);
-				if ($(this).attr("checked")) {	//选中
+                $(".checkAll").prop("checked",$subBox.length == $("input[name='items']:checked").length ? true : false);
+				if ($(this).is(":checked")) {
 					type=1;
 				}else{
 					type=0;
@@ -178,7 +195,7 @@
 				var data='';
 				if($(this).attr("class")=="active"){
 					$("input[name=items]").each(function() {  
-						if ($(this).attr("checked")) { 
+						if ($(this).is(":checked")) { 
 							data=data+','+$(this).attr("data"); 
 							
 						}  
@@ -202,15 +219,15 @@
         });
 		function generations(t){
 			var type='';
-			if ($(t).attr("checked")) {
+			if ($(t).is(":checked")) {
 				$("input[name=items]").each(function() {
 					type=1;
-					$(this).attr("checked", true);
+					$(this).prop("checked", true);
 				});
 			} else {
 				$("input[name=items]").each(function() {
 					type=0;
-					$(this).attr("checked", false);
+					$(this).prop("checked", false);
 				});
 			}
 			$.ajax({
@@ -239,7 +256,7 @@
 			var data='';
 			if(id>0){	//单条删除
 				data=$('#items_'+id).attr("data");
-				state=$('#items_'+id).attr("checked");
+				state=$('#items_'+id).is(":checked");
 				if(state){
 					state=1;
 				}else{
@@ -250,7 +267,7 @@
 			}else{
 				
 				$("input[name=items]").each(function() {  
-					if ($(this).attr("checked")) { 
+					if ($(this).is(":checked")) { 
 						value=$(this).val(); 
 						data=data+','+$(this).attr("data"); 
 						$('#cart_'+value).remove();  
